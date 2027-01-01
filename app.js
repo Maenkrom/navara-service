@@ -1,7 +1,7 @@
 /* Navara Σέρβις · οθόνες, αποθήκευση, συγχρονισμός */
 (function () {
 'use strict';
-const VERSION = '1.1.0', C = self.Core, K = self.Catalog, KD = 'navara.docs', KV = 'navara.dev', KP = 'navara.pre', N = self.NavaraApp; // N: γέφυρα μόνο μέσα στο APK
+const VERSION = '1.1.1', C = self.Core, K = self.Catalog, KD = 'navara.docs', KV = 'navara.dev', KP = 'navara.pre', N = self.NavaraApp; // N: γέφυρα μόνο μέσα στο APK
 const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
 const esc = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
@@ -284,7 +284,7 @@ const sReport = () => sheet('Αναφορά PDF', `<label class="chk"><input typ
 
 /* ---------- αναβάθμιση ---------- */
 async function check(say) { if (!location.protocol.startsWith('http')) { if (say) toast('Άνοιξε την εφαρμογή από τη διεύθυνσή της για να αναβαθμίζεται.'); return; } try { const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }), v = await r.json(); upd = C.newer(v.version, VERSION) ? v : null; if (upd) render(); else if (say) toast('Έχεις την τελευταία έκδοση, ' + VERSION); } catch (e) { if (say) toast('Δεν έγινε έλεγχος. Δοκίμασε με internet.'); } }
-const summary = () => { const n = t => Object.values(docs).filter(d => d.t === t && !d.del).length; return `${n('rec')} ${plural(n('rec'), 'εγγραφή', 'εγγραφές')} ιστορικού, ${n('odo')} ${plural(n('odo'), 'ένδειξη', 'ενδείξεις')} χιλιομέτρων`; };
+const summary = () => { const r = C.live(docs, 'rec').length, l = C.readings(docs).pop(); return `${r} ${plural(r, 'εγγραφή', 'εγγραφές')} ιστορικού${l ? ', τελευταία ένδειξη ' + fn(l.km) + ' χλμ' : ''}`; };
 function upgradeApp() {
   const b = $('[data-a="upgrade"]'); if (b) b.disabled = true;
   self.NavaraUpdated = err => { if (err) { toast(err); if (b) b.disabled = false; } else if (!needApk()) location.reload(); else if (b) b.disabled = false; };
