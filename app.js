@@ -1,7 +1,7 @@
 /* Navara Σέρβις · οθόνες, αποθήκευση, συγχρονισμός */
 (function () {
 'use strict';
-const VERSION = '1.0.0', C = self.Core, K = self.Catalog, KD = 'navara.docs', KV = 'navara.dev', KP = 'navara.pre';
+const VERSION = '1.1.0', C = self.Core, K = self.Catalog, KD = 'navara.docs', KV = 'navara.dev', KP = 'navara.pre', N = self.NavaraApp; // N: γέφυρα μόνο μέσα στο APK
 const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
 const esc = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
@@ -13,7 +13,7 @@ const range = (a, b) => { const r = x => Math.round(x / 5) * 5; return r(a) === 
 const parse = s => { s = String(s || '').trim().replace(/\s|€/g, ''); if (!s) return null; if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); return /^\d+(\.\d+)?$/.test(s) ? Number(s) : NaN; };
 const uid = p => p + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const plural = (n, a, b) => n === 1 ? a : b;
-const ST = { over: 'Εκπρόθεσμο', soon: 'Πλησιάζει', ok: 'Εντάξει', unknown: 'Άγνωστο', cond: 'Κατά την κατάσταση' };
+const ST = { over: 'Εκπρόθεσμο', soon: 'Πλησιάζει', ok: 'Εντάξει', confirm: 'Προς επιβεβαίωση', unknown: 'Άγνωστο', cond: 'Κατά την κατάσταση' };
 const SRC = { off: 'πίνακας Nissan', severe: 'δύσκολες συνθήκες', est: 'εκτίμηση', own: 'δική σου ρύθμιση' };
 const I = (p) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const ICON = { home: I('<path d="M4 15a8 8 0 1 1 16 0"/><path d="M12 15l4-5M4 19h16"/>'), plan: I('<path d="M14.5 6.5a4 4 0 0 0-5.3 5L4 16.700l3.300 3.300 5.200-5.200a4 4 0 0 0 5-5.300l-2.500 2.500-2.700-.300-.300-2.700z"/>'), hist: I('<path d="M6 3h9l4 4v14H6zM9 11h7M9 15h7"/>'), parts: I('<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/>'), car: I('<path d="M3 16v-4h7l2-5h4l2 5 3 1v3M3 16h2M9 16h6M19 16h2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>'), gear: I('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>'), x: I('<path d="M6 6l12 12M18 6L6 18"/>') };
@@ -61,20 +61,21 @@ const head = t => `<header class="dash"><div><div class="row between"><h1>${t}</
 function why(d) {
   if (d.it.fixed) return d.date ? (d.left < 0 ? 'Έληξε ' : 'Λήγει ') + fd(d.date) : 'Δεν έχει καταχωριστεί ημερομηνία';
   if (d.status === 'unknown') return 'Δεν υπάρχει καταχώριση για το πότε έγινε';
-  const l = `Τελευταία ${fd(d.last.date)}${d.last.km !== null ? ', ' + (d.last.kmGuess ? 'περίπου ' : '') + km(d.last.km) : ''}`;
+  const l = `${d.confirm ? 'Τελευταία γνωστή' : 'Τελευταία'} ${fd(d.last.date)}${d.last.km !== null ? ', ' + (d.last.kmGuess ? 'περίπου ' : '') + km(d.last.km) : ''}`;
+  if (d.confirm) return l + (d.status === 'over' ? '<br>Έληξε το επόμενο σέρβις που έγραψε το συνεργείο' : '<br>Μπορεί να έγινε στο τελευταίο σέρβις, ρώτησε το συνεργείο');
   if (!d.date) return l;
   const a = []; if (d.dateMo) a.push('έως ' + fd(d.dateMo)); if (d.kmDue) a.push('στα ' + km(d.kmDue));
   return l + (d.status === 'over' ? '<br>Έπρεπε ' : '<br>Επόμενη ') + a.join(' ή ');
 }
-const row = d => `<li><button class="item s-${d.status}" data-a="item" data-x="${esc(d.it.id)}"><strong>${esc(d.it.name)}</strong>${tag(d.status)}<span class="mute small" style="grid-column:1/-1">${why(d)}</span>${d.status === 'unknown' || d.status === 'cond' ? '' : `<span class="bar"><i style="width:${Math.round(Math.max(0, Math.min(1, d.pct)) * 100)}%"></i></span>`}</button></li>`;
+const row = d => `<li><button class="item s-${d.status}" data-a="item" data-x="${esc(d.it.id)}"><strong>${esc(d.it.name)}</strong>${tag(d.status)}<span class="mute small" style="grid-column:1/-1">${why(d)}</span>${d.confirm || d.status === 'unknown' || d.status === 'cond' ? '' : `<span class="bar"><i style="width:${Math.round(Math.max(0, Math.min(1, d.pct)) * 100)}%"></i></span>`}</button></li>`;
 const list = a => `<ul class="list">${a.map(row).join('')}</ul>`;
 
 function odometer(n) { return `<div class="odo" role="img" aria-label="${n === null ? 'Χωρίς ένδειξη' : fn(n) + ' χιλιόμετρα'}">${String(n === null ? 0 : n).padStart(6, '0').split('').map(c => `<span class="w" data-d="${c}"><span>${'0123456789'.split('').map(i => `<i>${i}</i>`).join('')}</span></span>`).join('')}<span class="u">χλμ</span></div>`; }
 function truck(p) {
-  const at = { engine: [516, 118], front: [480, 184], cabin: [352, 82], drive: [312, 168], rear: [140, 184], papers: [62, 128] }, ord = ['over', 'soon', 'unknown', 'ok', 'cond'];
+  const at = { engine: [516, 118], front: [480, 184], cabin: [352, 82], drive: [312, 168], rear: [140, 184], papers: [62, 128] }, ord = ['over', 'soon', 'confirm', 'unknown', 'ok', 'cond'];
   const spots = Object.keys(at).map(z => {
     const a = p.all.filter(d => d.it.zone === z); if (!a.length) return '';
-    const s = ord.find(o => a.some(d => d.status === o)), n = a.filter(d => ['over', 'soon', 'unknown'].includes(d.status)).length, [x, y] = at[z];
+    const s = ord.find(o => a.some(d => d.status === o)), n = a.filter(d => ['over', 'soon', 'confirm', 'unknown'].includes(d.status)).length, [x, y] = at[z];
     return `<g class="spot s-${s}" data-a="zone" data-x="${z}" tabindex="0" role="button" aria-label="${K.zones[z]}: ${n ? n + ' για έλεγχο' : 'εντάξει'}"><circle cx="${x}" cy="${y}" r="42" style="fill:transparent;stroke:none"/><circle cx="${x}" cy="${y}" r="24" style="fill:var(--d)"/><text x="${x}" y="${y + 9}" style="font-size:25px">${n || '✓'}</text></g>`;
   }).join('');
   return `<svg class="truck" viewBox="10 36 590 196" aria-label="Σημεία ελέγχου στο όχημα" role="group"><path class="body" d="M28 178V110L246 106 262 60Q266 48 280 48H374Q388 48 397 58L438 106 552 115Q582 119 588 142L592 178H530A50 50 0 0 0 430 178H190A50 50 0 0 0 90 178Z"/><path class="lo" d="M28 178V158H92L90 178ZM190 178 187 162H433L430 178ZM530 178 527 160H591L592 178Z"/><path class="glass" d="M276 62H318V102H262ZM327 62H374Q380 62 386 69L415 102H327ZM572 124 586 140 560 136Z"/><path class="ln" d="M322 60V160M258 104V160M422 108V150M30 124H246M290 118H306M384 118H400"/><circle class="tyre" cx="140" cy="184" r="41"/><circle class="rim" cx="140" cy="184" r="27"/><circle class="tyre" cx="480" cy="184" r="41"/><circle class="rim" cx="480" cy="184" r="27"/>${spots}</svg>`;
@@ -85,15 +86,16 @@ function syncTag() {
   if (dev.err) return '<span class="tag s-over">Δεν συγχρονίστηκε</span>';
   return dev.dirty ? '<span class="tag s-soon">Περιμένει συγχρονισμό</span>' : '<span class="tag s-ok">Στο Drive</span>';
 }
+const markText = m => [m.mo && m.mo.split('-').reverse().join('/'), m.km && fn(m.km) + ' χλμ'].filter(Boolean).join(' ή ');
 function visitCost(p) { return p.visit ? C.cost(p.visit.items.map(d => d.it), allParts(), rateH()) : null; }
 function vHome() {
   const p = plan(), v = p.visit, c = visitCost(p), n = v && C.days(today(), v.when), wc = p.wear.filter(d => d.status === 'over');
   const wcost = wc.length ? C.cost(wc.map(d => d.it), allParts(), rateH()) : null;
   return `<header class="dash"><div><div class="row between"><h1>Navara Σέρβις</h1><div class="row">${syncTag()}<button class="icon" data-a="tab" data-x="set" aria-label="Ρυθμίσεις">${ICON.gear}</button></div></div>
   <div class="top"><div class="stack" style="gap:4px">${odometer(p.last ? p.last.km : null)}<p class="mute small">${p.last ? `Ένδειξη ${fd(p.last.date)}${p.rate ? `, περίπου ${fn(p.rate.v)} χλμ τον μήνα` : ''}` : 'Δεν υπάρχει ένδειξη ακόμη'}</p></div><button class="btn p" data-a="odo">Βάλε χιλιόμετρα</button></div>${truck(p)}</div></header>
-  <main>${banner()}<div class="cols"><div class="stack" style="gap:20px"><section class="card"><h2>Επόμενο σέρβις</h2>${v ? `<p class="big ${v.over ? 'err' : ''}">${v.over ? `Εκπρόθεσμο από ${fd(v.first)}` : `${fd(v.when)}, σε ${n} ${plural(n, 'ημέρα', 'ημέρες')}`}</p>${v.over ? '' : `<p class="mute">Περίπου στα ${fn(v.km)} χλμ</p>`}
-  ${list(v.items)}<div class="note"><div class="row between"><strong>Εκτιμώμενο κόστος</strong><strong class="num">${range(c.lo, c.hi)}</strong></div>${c.missing.length ? `<p class="small">Χωρίς τιμή ανταλλακτικού: ${c.missing.map(esc).join(', ')}.</p>` : ''}</div>
-  <div class="row"><button class="btn p" data-a="rec">Έγινε, καταχώρισέ το</button><button class="btn" data-a="cost">Ανάλυση και λίστα</button><button class="btn" data-a="cal">Υπενθύμιση</button></div>` : '<p class="mute">Βάλε ένα σέρβις στο ιστορικό για να υπολογιστεί το επόμενο.</p><button class="btn p" data-a="rec">Νέο σέρβις</button>'}</section></div>
+  <main>${banner()}<div class="cols"><div class="stack" style="gap:20px"><section class="card"><h2>Επόμενο σέρβις</h2>${v ? `<p class="big ${v.over ? 'err' : ''}">${v.mark ? (v.over ? 'Εκπρόθεσμο: ' : '') + markText(v.mark) : v.over ? `Εκπρόθεσμο από ${fd(v.first)}` : `${fd(v.when)}, σε ${n} ${plural(n, 'ημέρα', 'ημέρες')}`}</p>${v.mark ? `<p class="mute">Όπως το έγραψε το συνεργείο${v.mark.mo && v.mark.km ? ', όποιο έρθει πρώτο' : ''}.${!v.over && v.mark.mo && v.mark.km ? v.mark.first === 'mo' ? ' Με τον ρυθμό σου έρχεται πρώτα η ημερομηνία.' : ` Με τον ρυθμό σου έρχονται πρώτα τα χιλιόμετρα, γύρω στις ${fd(v.when)}.` : ''}</p>` : v.over ? '' : `<p class="mute">Περίπου στα ${fn(v.km)} χλμ</p>`}
+  ${list(v.items)}<div class="note"${v.items.length ? '' : ' hidden'}><div class="row between"><strong>${v.items.some(d => d.confirm) ? 'Κόστος αν χρειαστούν όλα' : 'Εκτιμώμενο κόστος'}</strong><strong class="num">${range(c.lo, c.hi)}</strong></div>${c.missing.length ? `<p class="small">Χωρίς τιμή ανταλλακτικού: ${c.missing.map(esc).join(', ')}.</p>` : ''}</div>
+  <div class="row"><button class="btn p" data-a="rec">Έγινε, καταχώρισέ το</button><button class="btn" data-a="cost">Ανάλυση και λίστα</button><button class="btn" data-a="cal">Υπενθύμιση</button><button class="btn" data-a="mark">Τι έγραψε το συνεργείο</button></div>` : '<p class="mute">Βάλε ένα σέρβις στο ιστορικό για να υπολογιστεί το επόμενο.</p><div class="row"><button class="btn p" data-a="rec">Νέο σέρβις</button><button class="btn" data-a="mark">Τι έγραψε το συνεργείο</button></div>'}</section></div>
   <div class="stack" style="gap:20px">${p.unknown.length ? `<section class="card"><h2>Δεν ξέρουμε πότε έγιναν</h2><p class="mute small">Ζήτησε έλεγχο στο ίδιο σέρβις ή βάλε την ημερομηνία αν τη βρεις.</p>${list(p.unknown)}</section>` : ''}
   ${p.wear.length ? `<section class="card"><h2>Φθορά, για έλεγχο</h2>${list(p.wear)}${wcost && wcost.hi ? `<p class="small mute">Αν χρειαστούν όλα τα εκπρόθεσμα: ${range(wcost.lo, wcost.hi)}, χωριστά από το σέρβις${wcost.missing.length ? '. Χωρίς τιμή: ' + wcost.missing.map(esc).join(', ') : ''}.</p>` : ''}</section>` : ''}
   <section class="card"><h2>Έγγραφα και προθεσμίες</h2>${list(p.fixed)}</section></div></div></main>`;
@@ -135,9 +137,9 @@ function vSet() {
   <section class="card"><h2>Αναφορά</h2><p class="small">Πλήρες ιστορικό, επόμενο σέρβις και ανταλλακτικά σε PDF.</p><div class="row"><button class="btn p" data-a="report">Αναφορά PDF</button></div></section></div>
   <div class="stack" style="gap:20px"><section class="card"><h2>Υπολογισμός</h2><table>${[['Χλμ τον μήνα', s.kmMonth ? fn(s.kmMonth) + ', δική σου τιμή' : 'Αυτόματα από τις ενδείξεις'], ['Ώρα εργασίας με ΦΠΑ', eur(rateH(), 1) + (s.labor ? '' : ', εκτίμηση')], ['Υπενθύμιση', s.remindDays + ' ημέρες πριν'], ['Ενώνει σέρβις που απέχουν έως', s.bundleDays + ' ημέρες']].map(x => `<tr><td class="mute">${x[0]}</td><td class="r">${x[1]}</td></tr>`).join('')}</table><div class="row"><button class="btn" data-a="calc">Αλλαγή</button></div></section>
   <section class="card"><h2>Αρχείο δεδομένων</h2><p class="small">Ένα αρχείο με όλα όσα έχεις καταχωρίσει. Περιέχει πινακίδα και πλαίσιο, μην το δημοσιεύσεις.</p><div class="row"><button class="btn" data-a="export">Αποθήκευση αρχείου</button><button class="btn" data-a="import">Φόρτωση αρχείου</button></div></section>
-  <section class="card"><h2>Έκδοση ${VERSION}</h2><p class="small">Η αναβάθμιση αλλάζει μόνο την εφαρμογή. Πριν από αυτήν κρατιέται αντίγραφο των δεδομένων.</p><div class="row"><button class="btn" data-a="check">Έλεγχος για νέα έκδοση</button></div></section></div></div></main>`;
+  <section class="card"><h2>Έκδοση ${VERSION}</h2><p class="small">Η αναβάθμιση αλλάζει μόνο την εφαρμογή. Πριν από αυτήν κρατιέται αντίγραφο των δεδομένων.${N ? ' Μία φορά την εβδομάδα μπαίνει αντίγραφο και στις Λήψεις, φάκελος Navara.' : ''}</p><div class="row"><button class="btn" data-a="check">Έλεγχος για νέα έκδοση</button></div></section></div></div></main>`;
 }
-const banner = () => upd ? `<section class="card s-ok" style="background:var(--okbg)"><h2>Νέα έκδοση ${esc(upd.version)}</h2><ul class="small" style="margin:0;padding-left:20px">${(upd.changes || []).map(c => `<li>${esc(c)}</li>`).join('')}</ul><div><button class="btn p" data-a="upgrade">Αναβάθμιση</button></div></section>` : '';
+const banner = () => upd ? `<section class="card s-ok" style="background:var(--okbg)"><h2>Νέα έκδοση ${esc(upd.version)}</h2><ul class="small" style="margin:0;padding-left:20px">${(upd.changes || []).map(c => `<li>${esc(c)}</li>`).join('')}</ul>${needApk() ? '<p class="small">Αυτή η έκδοση χρειάζεται νέα εγκατάσταση. Θα ανοίξει το παράθυρο του Android, πάτα Ενημέρωση. Τα δεδομένα μένουν.</p>' : ''}<div><button class="btn p" data-a="upgrade">Αναβάθμιση</button></div></section>` : '';
 const vFirst = () => `<header class="dash"><div><h1>Navara Σέρβις</h1></div></header><main><section class="card"><h2>Ξεκίνα με τα δεδομένα σου</h2><p>Φόρτωσε το αρχείο δεδομένων, ή σύνδεσε αυτή τη συσκευή αν η εφαρμογή τρέχει ήδη αλλού.</p><div class="row"><button class="btn p" data-a="import">Φόρτωση αρχείου</button><button class="btn" data-a="join">Σύνδεση με άλλη συσκευή</button><button class="btn" data-a="odo">Ξεκίνα από την αρχή</button></div></section></main>`;
 const TABS = [['home', 'Αρχική'], ['plan', 'Σέρβις'], ['hist', 'Ιστορικό'], ['parts', 'Υλικά'], ['car', 'Όχημα']];
 let odoWas = null;
@@ -163,14 +165,21 @@ function sOdo(id) { const o = id ? docs[id] : null, l = plan().last; sheet(o ? '
 function kmOdd(k, date, skip) { const r = C.readings(docs).filter(x => x.id !== skip), b = r.filter(x => x.date < date).pop(), a = r.find(x => x.date > date); if (b && k < b.km) return `Λιγότερα από την ένδειξη της ${fd(b.date)} (${fn(b.km)} χλμ).`; if (a && k > a.km) return `Περισσότερα από την ένδειξη της ${fd(a.date)} (${fn(a.km)} χλμ).`; if (b && k - b.km > 400 * Math.max(7, C.days(b.date, date))) return `Είναι ${fn(k - b.km)} χλμ πάνω από την ένδειξη της ${fd(b.date)}.`; return ''; }
 function confirmOdd(f, k, date, skip) { const m = kmOdd(k, date, skip); if (!m || f.dataset.sure === k + date) return true; f.dataset.sure = k + date; fail(m + ' Αν είναι σωστό, πάτα ξανά Αποθήκευση.', 'km'); return false; }
 
+const mo = m => (m || '').split('-').reverse().join('/');
+const markInputs = m => `<div class="two">${inp('mmo', 'Μήνας και έτος, όπως 09/2027', mo(m.mo), 'inputmode="text" autocomplete="off"')}${inp('mkm', 'Χιλιόμετρα', nkm(m.km), 'inputmode="numeric" autocomplete="off"')}</div>`;
+/* undefined: λάθος στη φόρμα, null: κενό */
+function readMark(f) { const n = nums(f, [['mkm', 'Χιλιόμετρα']]), t = val(f, 'mmo'); if (!n) return; if (!t && n.mkm === null) return null; const x = t.match(/^(0?[1-9]|1[0-2])\s*[\/.-]\s*(20\d\d)$/); if (t && !x) { fail('Γράψε μήνα και έτος, για παράδειγμα 09/2027.', 'mmo'); return; } return { mo: x ? x[2] + '-' + x[1].padStart(2, '0') : '', km: n.mkm === null ? null : Math.round(n.mkm) }; }
+function sMark() { const m = docs.mark && !docs.mark.del ? docs.mark : {}, on = C.mark(docs); sheet('Τι έγραψε το συνεργείο', `<p class="small">Το επόμενο σέρβις από το αυτοκόλλητο στην πόρτα ή από το τιμολόγιο. Καθορίζει το επόμενο σέρβις και τις υπενθυμίσεις, μέχρι να καταχωρίσεις νέα αλλαγή λαδιού.</p>${markInputs(on ? m : {})}${inp('mseen', 'Πότε το είδες', on ? m.seen : today(), `type="date" max="${today()}"`)}<p class="small mute">Το αυτοκόλλητο δεν λέει τι ακριβώς έγινε. Όσα έχουν παλιότερη καταχώριση μένουν «προς επιβεβαίωση» μέχρι να βάλεις το σέρβις στο ιστορικό.</p><div class="row"><button class="btn p">Αποθήκευση</button>${on ? '<button type="button" class="btn d" data-a="del" data-x="mark">Διαγραφή</button>' : ''}</div>`, 'f-mark'); }
+
 const prow = p => { p = p || {}; const s = slots(), val = p.item && p.slot ? p.item + '/' + p.slot : ''; return `<fieldset class="note" data-prow style="border:0;margin:0"><div class="two">${inp('pn', 'Ονομασία', p.name)}${inp('pc', 'Κωδικός', p.code, 'autocapitalize="characters"')}</div><div class="two">${inp('pb', 'Μάρκα', p.brand)}${inp('ps', 'Χαρακτηριστικά', p.spec)}</div><div class="two">${inp('pq', 'Ποσότητα', nd(p.qty), 'inputmode="decimal"')}${inp('pp', 'Τιμή μονάδας με ΦΠΑ', nd(p.price), 'inputmode="decimal"')}</div><label class="f">Χρήση σε<select name="pu"><option value="">Δεν μπαίνει στο κόστος</option>${Object.entries(s).concat(val && !s[val] ? [[val, p.name]] : []).map(([k, n]) => `<option value="${esc(k)}"${k === val ? ' selected' : ''}>${esc(itemName(k.split('/')[0]) + ': ' + n)}</option>`).join('')}</select></label><div><button type="button" class="btn d" data-a="prowdel">Αφαίρεση</button></div></fieldset>`; };
 function sRec(id) {
-  const r = id ? docs[id] : null, p = plan(), pre = r ? r.items || [] : p.visit && p.visit.over ? p.visit.items.map(d => d.it.id) : [], its = C.items(K, docs).filter(i => !i.hidden);
+  const r = id ? docs[id] : null, p = plan(), pre = r ? r.items || [] : p.visit && (p.visit.over || C.days(today(), p.visit.when) <= 45) ? p.visit.items.map(d => d.it.id) : [], its = C.items(K, docs).filter(i => !i.hidden);
   sheet(r ? 'Επεξεργασία' : 'Νέο σέρβις', `<div class="two">${inp('date', 'Ημερομηνία', r ? r.date : today(), `type="date" max="${today()}"`)}${inp('km', 'Χιλιόμετρα', r ? nkm(r.km) : '', 'inputmode="numeric" autocomplete="off"')}</div>
   <div><h3>Τι έγινε</h3><p class="small mute">Ό,τι σημειώσεις μηδενίζει και μετρά από αυτή την ημερομηνία.</p>${Object.entries(K.groups).map(([g, n]) => `<p class="small mute" style="margin-top:8px">${n}</p><div class="two" style="gap:0 12px">${its.filter(i => i.group === g).map(i => `<label class="chk"><input type="checkbox" name="it" value="${esc(i.id)}"${pre.includes(i.id) ? ' checked' : ''}>${esc(i.name)}</label>`).join('')}</div>`).join('')}</div>
   <div class="two" id="exp"></div>${inp('garage', 'Συνεργείο', r ? r.garage : '', 'list="garages"')}<datalist id="garages">${[...new Set(C.live(docs, 'rec').map(x => x.garage).filter(Boolean))].map(g => `<option value="${esc(g)}">`).join('')}</datalist>
   <label class="f">Εργασίες<textarea name="works">${esc(r ? r.works : '')}</textarea></label><div class="two">${inp('cost', 'Σύνολο με ΦΠΑ', r ? nd(r.cost) : '', 'inputmode="decimal"')}${inp('docNo', 'Αριθμός παραστατικού', r ? r.docNo : '')}</div>
   <h3>Ανταλλακτικά</h3><div id="prows" class="stack">${(r ? r.parts || [] : []).map(prow).join('')}</div><div><button type="button" class="btn" data-a="prowadd">Προσθήκη ανταλλακτικού</button></div>
+  ${r ? '' : `<div><h3>Επόμενο σέρβις κατά το συνεργείο</h3><p class="small mute">Προαιρετικό, αν το γράφει το αυτοκόλλητο ή το τιμολόγιο.</p>${markInputs({})}</div>`}
   <label class="f">Παρατηρήσεις<textarea name="notes">${esc(r ? r.notes : '')}</textarea></label><input type="hidden" name="id" value="${esc(id || '')}"><div class="row"><button class="btn p">Αποθήκευση</button>${r ? `<button type="button" class="btn d" data-a="del" data-x="${esc(id)}">Διαγραφή</button>` : ''}</div>`, 'f-rec');
   expiry();
 }
@@ -203,7 +212,7 @@ function listText() { const p = plan(), ps = allParts(); return 'Nissan NP300 Na
 /* ---------- ημερολόγιο ---------- */
 function events() {
   const p = plan(), t = today(), out = [], r = p.set.remindDays;
-  if (p.visit) { const c = visitCost(p); out.push({ id: 'visit', date: p.visit.over ? C.addDays(t, 7) : p.visit.when, soft: p.visit.over, remind: r, title: p.visit.over ? 'Navara: εκπρόθεσμο σέρβις, κλείσε ραντεβού' : 'Navara: σέρβις', text: 'Περιλαμβάνει:\n' + p.visit.items.map(d => '- ' + d.it.name).join('\n') + (p.unknown.length ? '\n\nΆγνωστο πότε έγιναν, ζήτησε έλεγχο:\n' + p.unknown.map(d => '- ' + d.it.name).join('\n') : '') + `\n\nΕκτιμώμενο κόστος: ${range(c.lo, c.hi)}` }); }
+  if (p.visit) { const c = visitCost(p); out.push({ id: 'visit', date: p.visit.over ? C.addDays(t, 7) : p.visit.when, soft: p.visit.over, remind: r, title: p.visit.over ? 'Navara: εκπρόθεσμο σέρβις, κλείσε ραντεβού' : 'Navara: σέρβις', text: (p.visit.mark ? `Το συνεργείο έγραψε: ${markText(p.visit.mark)}.\n\n` : '') + (p.visit.items.length ? 'Περιλαμβάνει:\n' + p.visit.items.map(d => '- ' + d.it.name + (d.status === 'confirm' ? ' (ρώτησε αν έγινε στο προηγούμενο)' : '')).join('\n') : '') + (p.unknown.length ? '\n\nΆγνωστο πότε έγιναν, ζήτησε έλεγχο:\n' + p.unknown.map(d => '- ' + d.it.name).join('\n') : '') + `\n\nΕκτιμώμενο κόστος: ${range(c.lo, c.hi)}` }); }
   const inc = p.visit ? p.visit.items.map(d => d.it.id) : [], lim = C.addMonths(t, 12);
   for (const d of p.all) { if (d.it.fixed) { if (d.date && d.date >= t) out.push({ id: d.it.id, date: d.date, remind: Math.max(r, 28), title: 'Navara: λήγει ' + d.it.name, text: '' }); } else if (d.it.group === 'svc' && d.date && !inc.includes(d.it.id) && d.date <= lim) out.push({ id: d.it.id.replace(/[^\w-]/g, '_'), date: d.date, remind: r, title: 'Navara: ' + d.it.name, text: d.kmDue ? `Ή στα ${fn(d.kmDue)} χλμ, όποιο έρθει πρώτο.` : '' }); }
   return out.sort((a, b) => a.date < b.date ? -1 : 1);
@@ -258,16 +267,16 @@ let pending = null;
 function readFile(text) { const o = JSON.parse(text); if (o.app !== 'navara-service' || !Array.isArray(o.docs)) throw 0; if (o.schema > 1) { toast('Το αρχείο είναι από νεότερη έκδοση. Κάνε πρώτα αναβάθμιση.'); return null; } return o.docs.filter(d => d && typeof d.id === 'string' && d.id && isFinite(d.u)); }
 function sRestore(list, name) { pending = list; const n = t => list.filter(d => d.t === t && !d.del).length; sheet('Επαναφορά δεδομένων', `<p><strong>${esc(name)}</strong><br>${n('rec')} εγγραφές ιστορικού, ${n('odo')} ενδείξεις χιλιομέτρων.</p><div class="note"><strong>Συγχώνευση</strong><p class="small">Κρατά τα σημερινά και προσθέτει ό,τι λείπει. Σε διαφορά κερδίζει η νεότερη αλλαγή.</p><div><button class="btn p" data-a="domerge">Συγχώνευση</button></div></div><div class="note"><strong>Αντικατάσταση</strong><p class="small">Όλες οι συσκευές γυρίζουν σε αυτό το αντίγραφο. Τα σημερινά αποθηκεύονται πρώτα σε αρχείο.</p><div><button class="btn d" data-a="doreplace">Αντικατάσταση</button></div></div>`); }
 const pack = () => JSON.stringify({ app: 'navara-service', schema: 1, saved: new Date().toISOString(), docs: Object.values(docs) });
-function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3e4); }
+function download(name, text, type) { if (N) { const e = N.save(name, text, type, type === 'text/calendar'); if (e) toast(e); return !e; } const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3e4); return true; }
 const fileName = (w, x) => `${today()}_Προσωπικά_Navara-${w}_v01.${x}`;
-async function copy(t, m) { try { await navigator.clipboard.writeText(t); toast(m || 'Αντιγράφηκε'); } catch (e) { sheet('Αντιγραφή', `<p class="small">Επίλεξε όλο το κείμενο και αντέγραψέ το.</p><label class="f">Κείμενο<textarea class="code" rows="10" readonly>${esc(t)}</textarea></label>`); $('textarea', dlg).select(); } }
+async function copy(t, m) { try { if (N ? !N.copy(t) : false) throw 0; if (!N) await navigator.clipboard.writeText(t); toast(m || 'Αντιγράφηκε'); } catch (e) { sheet('Αντιγραφή', `<p class="small">Επίλεξε όλο το κείμενο και αντέγραψέ το.</p><label class="f">Κείμενο<textarea class="code" rows="10" readonly>${esc(t)}</textarea></label>`); $('textarea', dlg).select(); } }
 
 /* ---------- αναφορά ---------- */
 function report(priv) {
   const p = plan(), c = visitCost(p), car = docs.car && !docs.car.del ? docs.car : {}, rec = C.live(docs, 'rec').sort((a, b) => (a.date || a.sort || '') < (b.date || b.sort || '') ? 1 : -1), td = 'style="border-bottom:1px solid #ccc;padding:5px 8px 5px 0;vertical-align:top;text-align:left"', tot = rec.reduce((s, r) => s + (C.num(r.cost) || 0), 0);
   const T = (h, r) => `<table style="width:100%;border-collapse:collapse;font-size:10pt"><tr>${h.map(x => `<th ${td}>${x}</th>`).join('')}</tr>${r.map(x => `<tr>${x.map(y => `<td ${td}>${y}</td>`).join('')}</tr>`).join('')}</table>`;
   return `<div style="font-family:Arial,sans-serif;color:#111;font-size:11pt;line-height:1.4"><h1 style="font-size:18pt;margin:0 0 4pt">Nissan NP300 Navara D23, αναφορά συντήρησης</h1><p>${fd(today())}${p.last ? `, τελευταία ένδειξη ${fn(p.last.km)} χλμ (${fd(p.last.date)})` : ''}${priv ? `<br>${[car.plate && 'Πινακίδα ' + esc(car.plate), car.vin && 'Πλαίσιο ' + esc(car.vin)].filter(Boolean).join(', ')}` : ''}</p>
-  ${p.visit ? `<h2 style="font-size:13pt">Επόμενο σέρβις: ${p.visit.over ? 'εκπρόθεσμο από ' + fd(p.visit.first) : fd(p.visit.when)}</h2>${T(['Εργασία', 'Κατάσταση'], p.visit.items.map(d => [esc(d.it.name), why(d)]))}<p>Εκτιμώμενο κόστος: ${range(c.lo, c.hi)}.${c.missing.length ? ' Χωρίς τιμή: ' + c.missing.map(esc).join(', ') + '.' : ''}</p>` : ''}
+  ${p.visit ? `<h2 style="font-size:13pt">Επόμενο σέρβις: ${p.visit.mark ? markText(p.visit.mark) + ' κατά το συνεργείο' + (p.visit.over ? ', εκπρόθεσμο' : '') : p.visit.over ? 'εκπρόθεσμο από ' + fd(p.visit.first) : fd(p.visit.when)}</h2>${T(['Εργασία', 'Κατάσταση'], p.visit.items.map(d => [esc(d.it.name), why(d)]))}<p>Εκτιμώμενο κόστος: ${range(c.lo, c.hi)}.${c.missing.length ? ' Χωρίς τιμή: ' + c.missing.map(esc).join(', ') + '.' : ''}</p>` : ''}
   ${p.unknown.length ? `<p><strong>Άγνωστο πότε έγιναν:</strong> ${p.unknown.map(d => esc(d.it.name)).join(', ')}.</p>` : ''}<h2 style="font-size:13pt">Φθορά και προθεσμίες</h2>${T(['Σημείο', 'Κατάσταση', 'Στοιχεία'], p.all.filter(d => d.it.group !== 'svc').map(d => [esc(d.it.name), ST[d.status], why(d)]))}
   <h2 style="font-size:13pt">Ιστορικό, σύνολο ${eur(tot, 1)}</h2>${T(['Ημερομηνία', 'Χλμ', 'Εργασίες και ανταλλακτικά', 'Ποσό'], rec.filter(r => priv || r.type !== 'Ιδιοκτησία').map(r => [r.approx || !r.date ? esc(r.when || 'Άγνωστη') : fd(r.date), C.num(r.km) !== null ? fn(r.km) : '', `${esc(r.works || r.type).replace(/\n/g, '<br>')}${r.garage ? '<br><em>' + esc(r.garage) + '</em>' : ''}${(r.parts || []).length ? '<br><span style="font-size:8.5pt">' + r.parts.map(x => esc([x.name, x.code, x.qty && '× ' + x.qty].filter(Boolean).join(' '))).join('· ') + '</span>' : ''}`, C.num(r.cost) !== null ? eur(r.cost, 1) : '']))}</div>`;
 }
@@ -275,7 +284,15 @@ const sReport = () => sheet('Αναφορά PDF', `<label class="chk"><input typ
 
 /* ---------- αναβάθμιση ---------- */
 async function check(say) { if (!location.protocol.startsWith('http')) { if (say) toast('Άνοιξε την εφαρμογή από τη διεύθυνσή της για να αναβαθμίζεται.'); return; } try { const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }), v = await r.json(); upd = C.newer(v.version, VERSION) ? v : null; if (upd) render(); else if (say) toast('Έχεις την τελευταία έκδοση, ' + VERSION); } catch (e) { if (say) toast('Δεν έγινε έλεγχος. Δοκίμασε με internet.'); } }
+const summary = () => { const n = t => Object.values(docs).filter(d => d.t === t && !d.del).length; return `${n('rec')} ${plural(n('rec'), 'εγγραφή', 'εγγραφές')} ιστορικού, ${n('odo')} ${plural(n('odo'), 'ένδειξη', 'ενδείξεις')} χιλιομέτρων`; };
+function upgradeApp() {
+  const b = $('[data-a="upgrade"]'); if (b) b.disabled = true;
+  self.NavaraUpdated = err => { if (err) { toast(err); if (b) b.disabled = false; } else if (!needApk()) location.reload(); else if (b) b.disabled = false; };
+  if (needApk()) N.install(String(upd.apk.sha256)); else N.update(upd.version, JSON.stringify(upd.files || {}));
+}
+const needApk = () => !!(N && upd && upd.native > N.code()); // η νέα έκδοση θέλει κάτι που δεν έχει το εγκατεστημένο APK
 async function upgrade() {
+  if (N) { try { localStorage.setItem(KP, pack()); } catch (e) { return toast('Δεν χωρά αντίγραφο πριν την αναβάθμιση. Αποθήκευσε πρώτα αρχείο δεδομένων.'); } toast('Αναβάθμιση…'); if (linked()) await sync(true); return upgradeApp(); }
   if (!('serviceWorker' in navigator)) return location.reload();
   try { localStorage.setItem(KP, pack()); } catch (e) { return toast('Δεν χωρά αντίγραφο πριν την αναβάθμιση. Αποθήκευσε πρώτα αρχείο δεδομένων.'); }
   toast('Αναβάθμιση…'); if (linked()) await sync(true);
@@ -288,7 +305,7 @@ async function upgrade() {
 /* ---------- ενέργειες ---------- */
 const A = {
   tab: x => { tab = x; zone = ''; render(); scrollTo(0, 0); }, zone: x => { zone = x; const was = tab; tab = 'plan'; render(); if (was !== 'plan') scrollTo(0, 0); },
-  close, odo: x => sOdo(x), rec: x => sRec(x), show: sShow, item: sItem, cost: sCost, cal: sCal, part: x => sPart(x), setup: sSetup, join: () => sJoin(), backups: sBackups, report: sReport,
+  close, odo: x => sOdo(x), rec: x => sRec(x), show: sShow, item: sItem, cost: sCost, cal: sCal, mark: sMark, part: x => sPart(x), setup: sSetup, join: () => sJoin(), backups: sBackups, report: sReport,
   did: x => { sRec(); $$('[name=it]', dlg).forEach(i => { i.checked = i.value === x; }); expiry(); },
   del: (x, b) => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Πάτα ξανά για διαγραφή'; return; } del(x); close(); toast('Διαγράφηκε'); },
   prowadd: () => { $('#prows').insertAdjacentHTML('beforeend', prow()); $$('#prows [name=pn]').pop().focus(); }, prowdel: (x, b) => b.closest('[data-prow]').remove(),
@@ -305,12 +322,12 @@ const A = {
   ics: () => download(fileName('Υπενθυμίσεις', 'ics'), ics(), 'text/calendar'),
   calc: () => { const s = C.settings(docs); sheet('Υπολογισμός', `${inp('kmMonth', 'Χλμ τον μήνα, κενό για αυτόματα', nkm(s.kmMonth), 'inputmode="numeric"')}${inp('labor', 'Ώρα εργασίας με ΦΠΑ, σε ευρώ', nd(rateH()), 'inputmode="decimal"')}${inp('remindDays', 'Υπενθύμιση πόσες ημέρες πριν, έως 28', s.remindDays, 'inputmode="numeric"')}${inp('soonKm', 'Προειδοποίηση πόσα χλμ πριν', nkm(s.soonKm), 'inputmode="numeric"')}${inp('bundleDays', 'Ένωσε σέρβις που απέχουν έως, σε ημέρες', s.bundleDays, 'inputmode="numeric"')}<div class="row"><button class="btn p">Αποθήκευση</button></div>`, 'f-calc'); },
   caredit: () => { const c = docs.car || {}; sheet('Το αυτοκίνητό σου', `<div class="two">${inp('plate', 'Πινακίδα', c.plate)}${inp('vin', 'Αριθμός πλαισίου', c.vin)}</div><div class="two">${inp('oldPlates', 'Παλιές πινακίδες', c.oldPlates)}${inp('engine', 'Αριθμός κινητήρα', c.engine)}</div>${inp('first', 'Πρώτη άδεια', c.first, 'type="date"')}<label class="f">Σημειώσεις<textarea name="notes">${esc(c.notes)}</textarea></label><div class="row"><button class="btn p">Αποθήκευση</button></div>`, 'f-car'); },
-  export: () => { download(fileName('Δεδομένα', 'json'), pack(), 'application/json'); toast('Αποθηκεύτηκε στις Λήψεις'); },
+  export: () => { if (download(fileName('Δεδομένα', 'json'), pack(), 'application/json')) toast(N ? 'Αποθηκεύτηκε στις Λήψεις, φάκελος Navara' : 'Αποθηκεύτηκε στις Λήψεις'); },
   import: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = async () => { const f = i.files[0]; if (!f) return; let l; try { l = readFile(await f.text()); } catch (e) { return toast('Δεν είναι αρχείο δεδομένων αυτής της εφαρμογής.'); } if (!l) return; if (empty()) { C.merge(docs, l); persist(); dev.dirty = true; saveDev(); tab = 'home'; render(); toast('Φορτώθηκαν τα δεδομένα'); sync(); } else sRestore(l, f.name); }; i.click(); },
   restore: async (x, b) => { b.disabled = true; try { const r = await call('get', { id: x }); sRestore(readFile(r.data), r.name); } catch (e) { b.disabled = false; toast(e.message || 'Το αντίγραφο δεν διαβάζεται.'); } },
   domerge: () => { C.merge(docs, pending); persist(); dev.dirty = true; saveDev(); close(); render(); sync(); toast('Συγχωνεύτηκε'); },
-  doreplace: async (x, b) => { b.disabled = true; download(fileName('Πριν-επαναφορά', 'json'), pack(), 'application/json'); if (linked() && !await sync(true)) { b.disabled = false; return fail('Δεν έγινε αντίγραφο στο Drive, γι\' αυτό δεν άλλαξε τίποτα. ' + dev.err); } docs = C.restore(docs, pending, Date.now()); persist(); dev.dirty = true; saveDev(); close(); render(); sync(); toast('Έγινε επαναφορά'); },
-  print: () => { const h = report($('#priv').checked); close(); let d = $('#print'); if (!d) { d = document.createElement('div'); d.id = 'print'; document.body.append(d); } d.innerHTML = h; const t = document.title; document.title = fileName('Αναφορά', 'pdf').replace('.pdf', ''); window.print(); document.title = t; },
+  doreplace: async (x, b) => { b.disabled = true; if (!download(fileName('Πριν-επαναφορά', 'json'), pack(), 'application/json')) { b.disabled = false; return; } if (linked() && !await sync(true)) { b.disabled = false; return fail('Δεν έγινε αντίγραφο στο Drive, γι\' αυτό δεν άλλαξε τίποτα. ' + dev.err); } docs = C.restore(docs, pending, Date.now()); persist(); dev.dirty = true; saveDev(); close(); render(); sync(); toast('Έγινε επαναφορά'); },
+  print: () => { const h = report($('#priv').checked); close(); let d = $('#print'); if (!d) { d = document.createElement('div'); d.id = 'print'; document.body.append(d); } d.innerHTML = h; const t = document.title, n = fileName('Αναφορά', 'pdf').replace('.pdf', ''); if (N) return N.print(n); document.title = n; window.print(); document.title = t; },
   repdrive: async (x, b) => { b.disabled = true; b.textContent = 'Αποθήκευση…'; try { const r = await call('report', { html: '<html><head><meta charset="utf-8"></head><body>' + report($('#priv').checked) + '</body></html>' }); sheet('Αναφορά PDF', `<p>Αποθηκεύτηκε: <a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name)}</a></p>`); } catch (e) { b.disabled = false; b.textContent = 'Αποθήκευση στο Drive'; fail(e.message); } },
   check: () => check(true), upgrade
 };
@@ -325,10 +342,13 @@ const F = {
     const its = $$('[name=it]:checked', f).map(i => i.value), works = val(f, 'works'); if (!its.length && !works) return fail('Σημείωσε τι έγινε ή γράψε τις εργασίες.', 'works');
     if (n.km !== null && !confirmOdd(f, n.km, d, id)) return; const parts = [];
     for (const r of $$('[data-prow]', f)) { const g = k => $(`[name=${k}]`, r).value.trim(); if (!g('pn') && !g('pc')) continue; const q = parse(g('pq')), pr = parse(g('pp')); if (Number.isNaN(pr)) { fail('Η τιμή ανταλλακτικού θέλει αριθμό.'); $('[name=pp]', r).focus(); return; } const [it, sl] = g('pu').split('/'); parts.push({ name: g('pn') || g('pc'), code: g('pc'), brand: g('pb'), spec: g('ps'), qty: Number.isNaN(q) ? g('pq') : q, price: pr, item: it || '', slot: sl || '' }); }
+    const mk = id ? null : readMark(f); if (mk === undefined) return;
     const out = [Object.assign({}, old, { id: id || uid('rec'), t: 'rec', date: d, km: n.km === null ? null : Math.round(n.km), cost: n.cost, items: its, works: works || its.map(itemName).join('\n'), garage: val(f, 'garage'), docNo: val(f, 'docNo'), notes: val(f, 'notes'), parts, type: old.type || 'Σέρβις', src: old.src || 'Δική μου καταχώριση', approx: old.approx && d === old.date ? old.approx : undefined })];
     for (const k of ['kteo', 'kek', 'ins', 'tax']) { const e = val(f, 'ex-' + k); if (e) out.push(Object.assign({ id: 'item-' + k, t: 'item', item: k }, docs['item-' + k], { date: e, del: undefined })); }
+    if (mk) out.push(Object.assign({ id: 'mark', t: 'mark', seen: d, by: val(f, 'garage') }, mk));
     put(out); close(); toast('Αποθηκεύτηκε. Το επόμενο σέρβις ξαναϋπολογίστηκε.');
   },
+  'f-mark': f => { const m = readMark(f), d = val(f, 'mseen'); if (m === undefined) return; if (!m) return fail('Γράψε μήνα, χιλιόμετρα ή και τα δύο.', 'mmo'); if (!C.isDate(d) || d > today()) return fail('Διάλεξε ημερομηνία έως σήμερα.', 'mseen'); const l = C.lastDone(docs, 'oil'); if (l && l.date > d) return fail(`Υπάρχει νεότερη αλλαγή λαδιού στις ${fd(l.date)}.`, 'mseen'); put(Object.assign({ id: 'mark', t: 'mark', seen: d }, m)); close(); toast('Αποθηκεύτηκε. Το επόμενο σέρβις ξαναϋπολογίστηκε.'); },
   'f-item': f => { const id = val(f, 'id'), i = C.items(K, docs).find(x => x.id === id), m = $('#mode').dataset.v, n = nums(f, [['km', 'Κάθε πόσα χλμ'], ['mo', 'Κάθε πόσους μήνες'], ['h', 'Ώρες εργασίας']]); if (!n) return; if (m === 'own' && !(n.km > 0) && !(n.mo > 0)) return fail('Συμπλήρωσε χιλιόμετρα ή μήνες.', 'km'); const later = m === 'own' && i.off && ((n.km && i.off.km && n.km > i.off.km) || (n.mo && i.off.mo && n.mo > i.off.mo)); const o = Object.assign({ id: 'item-' + id, t: 'item', item: id }, i.own, { mode: m, km: n.km, mo: n.mo, h: n.h === i.h && !i.custom ? null : n.h }); if (i.custom) o.name = val(f, 'name') || i.name; put(o); close(); toast(later ? 'Αποθηκεύτηκε. Προσοχή: είναι αργότερα από τον πίνακα της Nissan.' : 'Αποθηκεύτηκε'); },
   'f-fixed': f => { const id = val(f, 'id'), d = val(f, 'date'); if (d && !C.isDate(d)) return fail('Η ημερομηνία δεν είναι σωστή.', 'date'); put(Object.assign({ id: 'item-' + id, t: 'item', item: id }, docs['item-' + id], { date: d, del: undefined })); close(); toast('Αποθηκεύτηκε'); },
   'f-new': f => { const n = nums(f, [['km', 'Κάθε πόσα χλμ'], ['mo', 'Κάθε πόσους μήνες'], ['at', 'Σε πόσα χλμ']]), name = val(f, 'name'), d = val(f, 'date'); if (!n) return; if (!name) return fail('Γράψε ονομασία.', 'name'); if (d > today()) return fail('Η ημερομηνία είναι στο μέλλον.', 'date'); const key = uid('own'), out = [{ id: 'item-' + key, t: 'item', item: key, name, zone: val(f, 'zone'), group: val(f, 'group'), mode: 'own', km: n.km, mo: n.mo }]; if (C.isDate(d)) { if (n.at !== null && !confirmOdd(f, n.at, d)) return; out.push({ id: uid('rec'), t: 'rec', date: d, km: n.at, items: [key], works: 'Τοποθέτηση: ' + name, type: 'Αναλώσιμο', src: 'Δική μου καταχώριση', parts: [] }); } put(out); close(); toast('Προστέθηκε'); },
@@ -346,9 +366,24 @@ document.addEventListener('submit', e => { e.preventDefault(); $('.err[role=aler
 document.addEventListener('change', e => { if (e.target.name === 'it') expiry(); });
 addEventListener('storage', e => { if (e.key === KD) { docs = load(KD, {}); render(); } if (e.key === KV) { dev = load(KV, {}); render(); } });
 addEventListener('online', () => sync());
-let seen = Date.now(); document.addEventListener('visibilitychange', () => { if (document.hidden) { if (dev.dirty) sync(); } else if (Date.now() - seen > 6e4) { seen = Date.now(); render(); sync(); check(); } });
+let seen = Date.now(); document.addEventListener('visibilitychange', () => { if (document.hidden) { if (dev.dirty) sync(); } else if (Date.now() - seen > 6e4) { seen = Date.now(); render(); weekly(); sync(); check(); } });
 function hash() { if (location.hash.includes('NAVARA1:')) { const h = decodeURIComponent(location.hash); history.replaceState(null, '', location.pathname + location.search); sJoin(h.slice(1)); } }
 addEventListener('hashchange', hash);
-render(); hash(); sync(); check();
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) { navigator.serviceWorker.addEventListener('controllerchange', () => { if (upgrading) location.reload(); }); navigator.serviceWorker.register('sw.js').catch(() => {}); }
+/* ---------- πρώτη εκτέλεση μετά από αναβάθμιση, και όσα ισχύουν μόνο στο APK ---------- */
+function boot() {
+  const was = dev.ver || (empty() ? '' : '1.0.0');
+  if (was !== VERSION) { dev.ver = VERSION; saveDev(); if (was && C.newer(VERSION, was)) toast(`Αναβάθμιση από ${was} σε ${VERSION}. Τα δεδομένα σου διατηρήθηκαν: ${summary()}.`); }
+  if (!N) return;
+  N.ready();
+  self.NavaraToast = toast;
+  self.NavaraBack = () => { if (dlg.open) { close(); return true; } if (tab !== 'home') { A.tab('home'); return true; } return false; };
+  weekly();
+}
+function weekly() {
+  if (!N || empty()) return;
+  if (!dev.auto) { dev.auto = today(); saveDev(); } // όχι στην πρώτη εκτέλεση
+  else if (C.days(dev.auto, today()) >= 7 && !N.save(fileName('AUTO', 'json'), pack(), 'application/json', false)) { dev.auto = today(); saveDev(); }
+}
+render(); boot(); hash(); sync(); check();
+if (!N && 'serviceWorker' in navigator && location.protocol.startsWith('http')) { navigator.serviceWorker.addEventListener('controllerchange', () => { if (upgrading) location.reload(); }); navigator.serviceWorker.register('sw.js').catch(() => {}); }
 })();

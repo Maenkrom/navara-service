@@ -155,27 +155,51 @@
     return { lo: lo + hours * rateH, hi: hi + hours * rateH, parts: [lo, hi], hours, work: hours * rateH, missing, lines };
   }
 
+  /* Τι έγραψε το συνεργείο ως επόμενο σέρβις (αυτοκόλλητο): μήνας, χιλιόμετρα ή και τα δύο. Ισχύει μέχρι να καταχωριστεί νεότερη αλλαγή λαδιού. */
+  function mark(docs) {
+    const m = docs.mark; if (!m || m.del) return null;
+    const mo = /^\d{4}-(0[1-9]|1[0-2])$/.test(m.mo || '') ? m.mo : '', k = num(m.km) > 0 ? Number(m.km) : null;
+    if ((!mo && !k) || !isDate(m.seen)) return null;
+    const l = lastDone(docs, 'oil'); if (l && l.date > m.seen) return null;
+    return { mo, km: k, seen: m.seen, by: m.by || '' };
+  }
+  /* Το αυτοκόλλητο δείχνει ότι έγινε σέρβις, όχι ποιες εργασίες. Όσες φαίνονταν να λήγουν πριν από αυτό γίνονται «προς επιβεβαίωση». */
+  function applyMark(m, all, ctx) {
+    const d = m.mo ? m.mo + '-01' : null, left = m.km && ctx.km !== null ? m.km - ctx.km : null;
+    const byKm = left === null ? null : left <= 0 ? ctx.today : ctx.rate && left / ctx.rate < 1200 ? addDays(ctx.today, Math.ceil(left / ctx.rate * 30.44)) : null;
+    m.date = d && byKm ? (d <= byKm ? d : byKm) : d || byKm; m.first = m.date === d ? 'mo' : 'km';
+    m.over = !!(d && ctx.today >= addMonths(d, 1)) || (left !== null && left <= 0);
+    const oil = all.find(x => x.it.id === 'oil'); // το σέρβις του αυτοκόλλητου είναι ήδη στο ιστορικό: ισχύουν οι καταχωρίσεις
+    if (oil && oil.last && oil.date && oil.date > m.seen) return;
+    for (const x of all) {
+      if (x.it.group !== 'svc' || !x.last || x.last.date >= m.seen || (!x.date && !x.kmDue)) continue;
+      if (!(x.status === 'over' || (x.date && m.date && x.date <= m.date) || (x.kmDue && m.km && x.kmDue <= m.km))) continue;
+      x.confirm = true; x.status = m.over ? 'over' : 'confirm'; x.date = m.date; x.kmDue = m.km; x.dateMo = d; x.pct = 0;
+    }
+  }
+
   function plan(catalog, docs, today) {
     const set = settings(docs), r = readings(docs), last = r[r.length - 1] || null, rt = rate(docs, set);
     const since = last ? Math.max(0, days(last.date, today)) : 0;
     const kmEst = last ? Math.round(last.km + (rt ? rt.v * since / 30.44 : 0)) : null;
     const ctx = { today, km: kmEst, rate: rt ? rt.v : null, soonDays: Math.max(30, set.remindDays, set.bundleDays), soonKm: set.soonKm };
     const all = items(catalog, docs).filter(i => !i.hidden).map(i => due(docs, i, ctx));
+    const mk = mark(docs); if (mk) applyMark(mk, all, ctx);
     const svc = all.filter(d => d.it.group === 'svc' && d.date);
     const wear = all.filter(d => d.it.group === 'wear');
     let visit = null;
-    if (svc.length) {
-      const first = svc.reduce((m, d) => d.date < m ? d.date : m, svc[0].date);
+    if (svc.length || (mk && mk.date)) {
+      const first = svc.reduce((m, d) => d.date < m ? d.date : m, mk && mk.date || svc[0].date);
       const when = first < today ? today : first;
       const lim = addDays(when, set.bundleDays);
       const inc = svc.filter(d => d.date <= lim || d.status === 'over').sort((a, b) => a.date < b.date ? -1 : 1);
-      visit = { first, when, over: first <= today, items: inc, km: kmEst !== null && rt ? Math.round(kmEst + rt.v * days(today, when) / 30.44) : kmEst };
+      visit = { first, when, over: mk && first === mk.date ? mk.over : first <= today, mark: mk && first === mk.date ? mk : null, items: inc, km: kmEst !== null && rt ? Math.round(kmEst + rt.v * days(today, when) / 30.44) : kmEst };
     }
-    return { set, last, rate: rt, kmEst, all, visit, unknown: all.filter(d => d.status === 'unknown' && !d.it.fixed && d.it.group === 'svc'), wear: wear.filter(d => d.status !== 'ok' && d.status !== 'cond'), fixed: all.filter(d => d.it.fixed) };
+    return { mark: mk, set, last, rate: rt, kmEst, all, visit, unknown: all.filter(d => d.status === 'unknown' && !d.it.fixed && d.it.group === 'svc'), wear: wear.filter(d => d.status !== 'ok' && d.status !== 'cond'), fixed: all.filter(d => d.it.fixed) };
   }
 
   const ver = v => String(v).split('.').map(n => parseInt(n, 10) || 0);
   function newer(a, b) { const x = ver(a), y = ver(b); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; }
 
-  return { days, addDays, addMonths, isDate, num, merge, restore, live, readings, rate, kmAt, lastDone, items, interval, due, settings, cost, plan, newer };
+  return { days, addDays, addMonths, isDate, num, merge, restore, live, readings, rate, kmAt, lastDone, items, interval, due, settings, cost, mark, plan, newer };
 });

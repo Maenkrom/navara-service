@@ -15,12 +15,23 @@ Settings, Pages, Deploy from a branch, `main`, `/ (root)`.
 | `app.js`, `style.css`, `index.html` | Οθόνες |
 | `bridge/Code.gs` | Κώδικας Apps Script για Drive και Calendar |
 | `sw.js`, `version.json` | Λειτουργία χωρίς δίκτυο και αναβάθμιση |
+| `android/` | Κέλυφος για το APK: η ίδια σελίδα μέσα σε WebView |
+| `apk/navara-service.apk` | Το υπογεγραμμένο APK, χωρίς προσωπικά δεδομένα |
 
 ## Νέα έκδοση
 1. Αλλαγές στον κώδικα και τι άλλαξε στο `version.json`.
-2. `node build.js 1.1.0`
+2. `node build.js 1.2.0`
 3. `node --test tests/core.test.js tests/bridge.test.js`
-4. Push στο `main`. Η εφαρμογή βρίσκει μόνη της τη νέα έκδοση και δείχνει κουμπί Αναβάθμιση.
+4. Push στο `main`. Ο browser και το APK βρίσκουν μόνα τους τη νέα έκδοση και δείχνουν κουμπί Αναβάθμιση.
+
+Νέο APK χρειάζεται μόνο όταν αλλάζει κάτι στον φάκελο `android/`. Τότε, μετά το βήμα 2:
+1. Βάλε στο `version.json` ως `native` τον αριθμό της έκδοσης (1.2.0 γίνεται 10200).
+2. `ANDROID_JAR=... KEYSTORE=... KEYPASS=... android/build.sh apk/navara-service.apk`
+3. `node build.js` ξανά, για να μπει το αποτύπωμα του APK. Το `app.js` δεν πρέπει να αλλάξει ενδιάμεσα.
+
+Το APK δέχεται αναβάθμιση μόνο με το ίδιο κλειδί υπογραφής, το ίδιο `package` και μεγαλύτερο αριθμό έκδοσης. Το κλειδί δεν μπαίνει ποτέ εδώ.
+
+Δοκιμή μέσα στο APK: `node tests/app.js <αρχείο δεδομένων>` με εικονική γέφυρα Android, και `android/test` για τη λήψη έκδοσης.
 
 Δοκιμή οθονών: `node tests/ui.js <αρχείο δεδομένων> <φάκελος εικόνων>` (χρειάζεται Playwright).
 

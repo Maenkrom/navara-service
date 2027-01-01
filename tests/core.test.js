@@ -22,3 +22,18 @@ t('κόστος: εύρος, προτίμηση, λείπει τιμή', () => {
 });
 t('κενά δεδομένα δεν σπάνε', () => { const p = C.plan(K, {}, '2027-01-01'); a.equal(p.visit, null); a.equal(p.kmEst, null); });
 t('σύγκριση εκδόσεων', () => { a.ok(C.newer('1.10.0', '1.9.9')); a.ok(!C.newer('1.0.0', '1.0.0')); });
+const withMark = (x, m) => { const d = Object.assign(base(), x); d.r0 = { id: 'r0', t: 'rec', date: '2023-09-15', km: 150010, items: ['air', 'fuel', 'coolant', 'padsF'], u: 1 }; d.mark = Object.assign({ id: 'mark', t: 'mark', mo: '2027-09', km: 170000, seen: '2027-01-01', u: 2 }, m); return d; };
+t('αυτοκόλλητο: καθορίζει το επόμενο σέρβις, τα παλιά γίνονται προς επιβεβαίωση', () => {
+  const p = C.plan(K, withMark(), '2027-01-01'); for (const i of ['oil', 'air', 'fuel', 'cabin']) a.equal(get(p, i).status, 'confirm', i);
+  a.equal(p.visit.over, false); a.equal(p.visit.first, '2027-09-01'); a.ok(p.visit.mark); a.equal(get(p, 'brakefluid').status, 'unknown'); a.equal(get(p, 'coolant').status, 'ok'); a.notEqual(get(p, 'padsF').status, 'confirm');
+});
+t('αυτοκόλλητο: εκπρόθεσμο μετά το τέλος του μήνα ή στα χιλιόμετρα', () => {
+  a.equal(C.plan(K, withMark(), '2027-09-30').visit.over, false); const p = C.plan(K, withMark(), '2027-10-01'); a.equal(p.visit.over, true); a.equal(get(p, 'oil').status, 'over');
+  const q = C.plan(K, withMark({ n: { id: 'n', t: 'odo', date: '2027-03-01', km: 170000, u: 2 } }), '2027-03-01'); a.equal(q.visit.over, true); a.equal(q.visit.first, '2027-03-01');
+});
+t('αυτοκόλλητο μόνο με χιλιόμετρα ή μόνο με μήνα', () => { const k = C.plan(K, withMark({}, { mo: '' }), '2027-01-01').visit; a.ok(k.first > '2028-01-01' && !k.over); const m = C.plan(K, withMark({}, { km: null }), '2027-01-01').visit; a.equal(m.first, '2027-09-01'); a.equal(C.mark(withMark({}, { mo: '', km: null })), null); });
+t('αυτοκόλλητο: το σβήνει νεότερη αλλαγή λαδιού, όχι άλλη εργασία', () => {
+  const w = C.plan(K, withMark({ n: { id: 'n', t: 'rec', date: '2027-02-01', km: 162000, items: ['wipers'], u: 2 } }), '2027-02-01'); a.ok(w.mark);
+  const o = C.plan(K, withMark({ n: { id: 'n', t: 'rec', date: '2027-08-20', km: 166000, items: ['oil', 'air', 'fuel', 'cabin'], u: 2 } }), '2027-08-21'); a.equal(o.mark, null); a.equal(get(o, 'oil').date, '2028-08-20');
+});
+t('αυτοκόλλητο: αν βρεθεί το σέρβις και καταχωριστεί, μετρούν οι καταχωρίσεις', () => { const p = C.plan(K, withMark({ n: { id: 'n', t: 'rec', date: '2026-09-15', km: 160000, items: ['oil', 'cabin'], u: 2 } }), '2027-01-01'); a.equal(get(p, 'oil').status, 'ok'); a.equal(get(p, 'fuel').status, 'over'); a.ok(p.all.every(x => x.status !== 'confirm')); });

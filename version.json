@@ -1,7 +1,27 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "date": "2027-01-01",
   "changes": [
-    "Πρώτη έκδοση."
-  ]
+    "Εφαρμογή Android (APK) με αναβάθμιση από το GitHub.",
+    "Επόμενο σέρβις όπως το έγραψε το συνεργείο, με εργασίες προς επιβεβαίωση.",
+    "Μετά από αναβάθμιση φαίνεται η παλιά και η νέα έκδοση."
+  ],
+  "native": 10100,
+  "files": {
+    "index.html": "d2a24b71c1a24c9d8ecf585e1600830993d0aa942e2a815f13fe48c698d23360",
+    "style.css": "0d5e99376b618d42ab8c3dfef75e3f28d812de4b3a9048f9055a991b278c5be0",
+    "core.js": "3576df716b851cf34df92d4b6700769e3f0740a4b4f5f42ac12152293f99ab6f",
+    "catalog.js": "2634f7f4c8edb819b27dd7461b2e599e7adc7da65897224181bc354cc58f316e",
+    "bridge-code.js": "09a59c293d582c54e4efe5d52441ffed0339f701ebf6e30ce6a668f591a1fa2a",
+    "app.js": "1f151c0a8c5032d4da85eea5f871f3e62ebec0d1c12a4503f0051ea3e7821771",
+    "manifest.webmanifest": "10e65fda41aad5044fb7f20e8807761dc04a4939d9d68b535d246158c57f9840",
+    "fonts/commissioner-greek.woff2": "a5206c12e6dbbaf80e1d8422c343bfa11e7e960092f4a420738534da9e22e891",
+    "fonts/commissioner-latin.woff2": "b208b53313de995676c3ed02f7ce7d3662c8b6a09c1f0d0b6c7326072e3daa45",
+    "icons/icon-192.png": "f58c7200da1d268a0243c610b47528aad4efb4ff2b0aca5d16b82c1e870bdd43",
+    "icons/icon-512.png": "fbed7b300628724ef1dbc9733cf597402d7cdb94c200ef23790d12d9ef84d521"
+  },
+  "apk": {
+    "file": "apk/navara-service.apk",
+    "sha256": "3df1400331223c6da0163845b6bf69d25f7189185b9314306ec417a6a7fdab3e"
+  }
 }

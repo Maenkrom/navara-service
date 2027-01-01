@@ -4,3 +4,9 @@
 navara-data*.json
 *.pdf
 node_modules/
+
+# Κλειδιά υπογραφής: ποτέ στο αποθετήριο
+*.p12
+*.jks
+*.keystore
+*keypass*
