@@ -1,8 +1,8 @@
 /* Navara Σέρβις · γέφυρα για Google Drive και Google Calendar (Apps Script)
    Τρέχει στον δικό σου λογαριασμό. Όποιος έχει διεύθυνση και κωδικό διαβάζει και γράφει τα δεδομένα. */
 const KEY = '__KEY__';
-const BRIDGE = 1;
-const ROOT = 'Navara Σέρβις', DATA = 'navara-data.json', BACK = 'Αντίγραφα', REP = 'Αναφορές';
+const BRIDGE = 2; // 2: φωτογραφίες και PDF παραστατικών
+const ROOT = 'Navara Σέρβις', DATA = 'navara-data.json', BACK = 'Αντίγραφα', REP = 'Αναφορές', PAP = 'Παραστατικά';
 const KEEP_DAYS = 90;
 const MARK = 'navaraId';
 
@@ -19,6 +19,9 @@ function doPost(e) {
     if (b.op === 'get') return out_(get_(b));
     if (b.op === 'report') return out_(report_(b));
     if (b.op === 'calendar') return out_(calendar_(b));
+    if (b.op === 'file') return out_(file_(b));
+    if (b.op === 'fileget') return out_(fileget_(b));
+    if (b.op === 'filetrash') return out_(filetrash_(b));
     return out_({ ok: false, err: 'op' });
   } catch (err) { return out_({ ok: false, err: String(err && err.message || err) }); }
   finally { try { lock.releaseLock(); } catch (x) {} }
@@ -84,6 +87,21 @@ function report_(b) {
   const f = folder.createFile(Utilities.newBlob(b.html, 'text/html', 'r.html').getAs('application/pdf').setName(name()));
   return { ok: true, name: f.getName(), url: f.getUrl() };
 }
+/* Παραστατικά: το ίδιο όνομα δεν ανεβαίνει δεύτερη φορά, ώστε μια επανάληψη μετά από διακοπή να μην αφήνει διπλά */
+const MIME = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif', 'application/pdf': 'pdf' };
+function file_(b) {
+  if (!MIME[b.mime] || !/^\d{4}-\d\d-\d\d_Προσωπικά_Navara-Παραστατικό-[a-z0-9]{6,20}_v01\.[a-z]{3,4}$/.test(b.name || '') || typeof b.data !== 'string' || !b.data) return { ok: false, err: 'file' };
+  const folder = sub_(PAP), it = folder.getFilesByName(b.name);
+  const f = it.hasNext() ? it.next() : folder.createFile(Utilities.newBlob(Utilities.base64Decode(b.data), b.mime, b.name));
+  return { ok: true, id: f.getId(), url: f.getUrl() };
+}
+function paper_(id) { // μόνο αρχεία μέσα στον φάκελο Παραστατικά
+  try { const f = DriveApp.getFileById(String(id)), me = sub_(PAP).getId(), p = f.getParents(); while (p.hasNext()) if (p.next().getId() === me) return f; } catch (x) {}
+  return null;
+}
+function fileget_(b) { const f = paper_(b.id); if (!f) return { ok: false, err: 'notfound' }; const c = f.getBlob(); return { ok: true, name: f.getName(), mime: c.getContentType(), data: Utilities.base64Encode(c.getBytes()) }; }
+function filetrash_(b) { const f = paper_(b.id); if (f) f.setTrashed(true); return { ok: true, gone: !!f }; } // στον Κάδο, επαναφέρεται για 30 ημέρες
+
 /* Ένα γεγονός ανά υπενθύμιση. Ενημερώνεται στη θέση του, και σβήνονται μόνο όσα έφτιαξε η εφαρμογή. */
 function calendar_(b) {
   if (!Array.isArray(b.events)) return { ok: false, err: 'events' };

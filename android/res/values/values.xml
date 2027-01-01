@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+  <public type="drawable" name="ic_note" id="0x7f050000" />
   <string name="app">Navara Σέρβις</string>
   <color name="icon">#14222e</color>
   <color name="bg">#eaeff2</color>

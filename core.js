@@ -69,6 +69,29 @@
     if (a && b) return Math.round(a.km + (b.km - a.km) * days(a.date, date) / days(a.date, b.date));
     return a && days(a.date, date) <= 31 ? a.km : null;
   }
+  /* Χιλιόμετρα, σέρβις και ποσά ανά έτος. Στα όρια του έτους τα χιλιόμετρα βγαίνουν αναλογικά από τις διπλανές ενδείξεις.
+     est: καμία ένδειξη μέσα στο έτος, ή πάνω από 200 ημέρες κενό γύρω από την αρχή ή το τέλος του. km null: δεν ξέρουμε. */
+  const isSvc = r => r.type === 'Σέρβις' || (r.items || []).includes('oil');
+  function years(docs) {
+    const rd = readings(docs), recs = live(docs, 'rec').filter(r => isDate(r.date)), all = rd.concat(recs).map(x => x.date).sort();
+    if (!all.length) return [];
+    const first = rd[0], last = rd[rd.length - 1], out = [];
+    const edge = d => { let a = null, b = null; for (const x of rd) { if (x.date <= d) a = x; else { b = x; break; } } return !a || (!b && a.date !== d) ? null : { km: kmAt(docs, d), gap: a.date === d ? 0 : days(a.date, b.date) }; };
+    for (let y = Number(all[0].slice(0, 4)); y <= Number(all[all.length - 1].slice(0, 4)); y++) {
+      const s = y + '-01-01', e = (y + 1) + '-01-01', from = first && first.date > s ? first.date : s, to = last && last.date < e ? last.date : e;
+      const A = from < to ? edge(from) : null, B = A && edge(to), mine = recs.filter(r => r.date >= s && r.date < e), paid = mine.filter(r => r.type !== 'Ιδιοκτησία' && num(r.cost) !== null);
+      out.push({ y, km: A && B ? Math.max(0, B.km - A.km) : null, est: !!(A && B) && (!rd.some(x => x.date >= s && x.date < e) || A.gap > 200 || B.gap > 200), from: from > s ? from : '', to: to < e ? to : '',
+        svc: new Set(mine.filter(isSvc).map(r => r.date)).size, cost: paid.length ? paid.reduce((t, r) => t + num(r.cost), 0) : null, unpaid: mine.filter(r => !['Ιδιοκτησία', 'Παρατήρηση'].includes(r.type) && num(r.cost) === null).length });
+    }
+    return out;
+  }
+  /* Τα σέρβις στη σειρά, με τα χιλιόμετρα και τις ημέρες από το προηγούμενο. */
+  function services(docs) {
+    const by = {}, out = [];
+    for (const r of live(docs, 'rec')) if (isDate(r.date) && isSvc(r) && !(by[r.date] && num(by[r.date].km) >= (num(r.km) || 0))) by[r.date] = r;
+    for (const d of Object.keys(by).sort()) { const r = by[d], own = num(r.km), k = own !== null ? own : kmAt(docs, d), p = out[out.length - 1]; out.push({ id: r.id, date: d, km: k, est: own === null, d: p && k !== null && p.km !== null ? k - p.km : null, days: p ? days(p.date, d) : null }); }
+    return out;
+  }
   function lastDone(docs, id) {
     let best = null;
     for (const r of live(docs, 'rec')) {
@@ -201,5 +224,5 @@
   const ver = v => String(v).split('.').map(n => parseInt(n, 10) || 0);
   function newer(a, b) { const x = ver(a), y = ver(b); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; }
 
-  return { days, addDays, addMonths, isDate, num, merge, restore, live, readings, rate, kmAt, lastDone, items, interval, due, settings, cost, mark, plan, newer };
+  return { days, addDays, addMonths, isDate, num, merge, restore, live, readings, rate, kmAt, years, services, lastDone, items, interval, due, settings, cost, mark, plan, newer };
 });

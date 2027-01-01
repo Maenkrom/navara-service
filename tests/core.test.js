@@ -37,3 +37,10 @@ t('αυτοκόλλητο: το σβήνει νεότερη αλλαγή λαδ�
   const o = C.plan(K, withMark({ n: { id: 'n', t: 'rec', date: '2027-08-20', km: 166000, items: ['oil', 'air', 'fuel', 'cabin'], u: 2 } }), '2027-08-21'); a.equal(o.mark, null); a.equal(get(o, 'oil').date, '2028-08-20');
 });
 t('αυτοκόλλητο: αν βρεθεί το σέρβις και καταχωριστεί, μετρούν οι καταχωρίσεις', () => { const p = C.plan(K, withMark({ n: { id: 'n', t: 'rec', date: '2026-09-15', km: 160000, items: ['oil', 'cabin'], u: 2 } }), '2027-01-01'); a.equal(get(p, 'oil').status, 'ok'); a.equal(get(p, 'fuel').status, 'over'); a.ok(p.all.every(x => x.status !== 'confirm')); });
+t('ανά έτος: μετρημένο, εκτίμηση, άγνωστο', () => {
+  const d = D({ id: 'a', t: 'rec', date: '2020-06-01', type: 'Επισκευή', items: [], cost: 50 }, { id: 'b', t: 'rec', date: '2021-12-31', km: 1000, type: 'Σέρβις', items: ['oil'] }, { id: 'c', t: 'rec', date: '2022-07-01', km: 9000, type: 'Σέρβις', items: ['oil'], cost: 100 }, { id: 'e', t: 'odo', date: '2023-01-01', km: 15000 }, { id: 'f', t: 'odo', date: '2025-01-01', km: 35000 });
+  const y = Object.fromEntries(C.years(d).map(x => [x.y, x]));
+  a.equal(y[2020].km, null); a.equal(y[2020].cost, 50); a.equal(y[2020].svc, 0); a.equal(y[2021].cost, null); a.equal(y[2021].unpaid, 1);
+  a.ok(y[2022].km > 13900 && y[2022].km < 14000); a.equal(y[2022].est, false); a.equal(y[2023].est, true); a.equal(y[2024].est, true); a.equal(y[2023].km + y[2024].km, 20000); a.equal(y[2025].km, null);
+  a.deepEqual(C.services(d).map(x => [x.km, x.d]), [[1000, null], [9000, 8000]]); a.deepEqual(C.years({}), []);
+});

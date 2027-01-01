@@ -9,24 +9,28 @@ import android.os.ParcelFileDescriptor;
 import java.io.File;
 import java.io.FileNotFoundException;
 
-/** Δίνει στον εγκαταστάτη του Android μόνο το νέο APK που κατέβηκε, τίποτα άλλο. */
+/** Δύο αρχεία και τίποτα άλλο: το νέο APK προς τον εγκαταστάτη του Android, και η φωτογραφία που γράφει η κάμερα. */
 public class ApkProvider extends ContentProvider {
     static final String NAME = "navara-service.apk";
     static final Uri URI = Uri.parse("content://gr.navara.service.apk/" + NAME);
 
-    private File file() { return new File(getContext().getCacheDir(), NAME); }
+    static final Uri PHOTO = Uri.parse("content://gr.navara.service.apk/photo.jpg");
+
+    static File photo(android.content.Context c) { return new File(c.getNoBackupFilesDir(), "photo.jpg"); }
+    private File file(Uri u) { return PHOTO.equals(u) ? photo(getContext()) : new File(getContext().getCacheDir(), NAME); }
 
     @Override public boolean onCreate() { return true; }
-    @Override public String getType(Uri u) { return "application/vnd.android.package-archive"; }
+    @Override public String getType(Uri u) { return PHOTO.equals(u) ? "image/jpeg" : "application/vnd.android.package-archive"; }
 
     @Override public ParcelFileDescriptor openFile(Uri u, String mode) throws FileNotFoundException {
-        if (!URI.equals(u) || !"r".equals(mode)) throw new FileNotFoundException();
-        return ParcelFileDescriptor.open(file(), ParcelFileDescriptor.MODE_READ_ONLY);
+        if (!PHOTO.equals(u) && !(URI.equals(u) && "r".equals(mode))) throw new FileNotFoundException();
+        return ParcelFileDescriptor.open(file(u), ParcelFileDescriptor.parseMode(mode));
     }
 
     @Override public Cursor query(Uri u, String[] p, String s, String[] a, String o) {
+        if (!PHOTO.equals(u) && !URI.equals(u)) return null;
         MatrixCursor c = new MatrixCursor(new String[] { "_display_name", "_size" });
-        c.addRow(new Object[] { NAME, file().length() });
+        c.addRow(new Object[] { u.getLastPathSegment(), file(u).length() });
         return c;
     }
 

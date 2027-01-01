@@ -1,20 +1,19 @@
 {
-  "version": "1.1.2",
+  "version": "1.2.0",
   "date": "2027-01-01",
   "changes": [
-    "Διόρθωση στο κάτω μενού και στην αναφορά PDF σε παλιότερα κινητά.",
-    "Εφαρμογή Android (APK) με αναβάθμιση από το GitHub.",
-    "Επόμενο σέρβις όπως το έγραψε το συνεργείο, με εργασίες προς επιβεβαίωση.",
-    "Μετά από αναβάθμιση φαίνεται η παλιά και η νέα έκδοση."
+    "Φωτογραφία ή PDF τιμολογίου σε κάθε σέρβις, με αυτόματο ανέβασμα στο Drive.",
+    "Εβδομαδιαία υπενθύμιση για τα χιλιόμετρα, με επιλογή ημέρας και ώρας.",
+    "Γραφήματα στο Ιστορικό: χιλιόμετρα ανά έτος, από σέρβις σε σέρβις, και κόστος ανά έτος."
   ],
-  "native": 10100,
+  "native": 10200,
   "files": {
     "index.html": "d2a24b71c1a24c9d8ecf585e1600830993d0aa942e2a815f13fe48c698d23360",
-    "style.css": "e9ce968a13110665556249c879cf8e64c24442d7c1294bce6be1cc00c0cec580",
-    "core.js": "3576df716b851cf34df92d4b6700769e3f0740a4b4f5f42ac12152293f99ab6f",
+    "style.css": "c2d1acdc5038c59ff0c1fe67b2fbee57f71e13f29f91775d1a34049737993093",
+    "core.js": "178f31520bb0f3e5576fe3cb831824be9f118547555fcbdb4212ae6f15279b17",
     "catalog.js": "2634f7f4c8edb819b27dd7461b2e599e7adc7da65897224181bc354cc58f316e",
-    "bridge-code.js": "09a59c293d582c54e4efe5d52441ffed0339f701ebf6e30ce6a668f591a1fa2a",
-    "app.js": "fd3a78d2ac287856a58a4e6998a39b6872fe066764c37e61bf6783230513137b",
+    "bridge-code.js": "e42345ad01eba80c7cf2f37a2216fc383269d1c8afcc7b45cdce2c698282719f",
+    "app.js": "ff7f3c411e049a01baa1e1b8f59fef5494ad46c5c00559f2d8730269ec19f69e",
     "manifest.webmanifest": "10e65fda41aad5044fb7f20e8807761dc04a4939d9d68b535d246158c57f9840",
     "fonts/commissioner-greek.woff2": "a5206c12e6dbbaf80e1d8422c343bfa11e7e960092f4a420738534da9e22e891",
     "fonts/commissioner-latin.woff2": "b208b53313de995676c3ed02f7ce7d3662c8b6a09c1f0d0b6c7326072e3daa45",
@@ -23,6 +22,6 @@
   },
   "apk": {
     "file": "apk/navara-service.apk",
-    "sha256": "d02f14facdaadd6fdc92dff0c0c08de3d9521264226191c6150c31ecad1195b4"
+    "sha256": "f4fc81a7f6860c6405c3bd46ecc986b70437a288467bc4179a23d80e1a7c6a8a"
   }
 }

@@ -13,3 +13,9 @@ t('ημερολόγιο: ενημέρωση στη θέση του, σβήσιμ
 });
 t('ημερολόγιο: αποτυχία στη μέση δεν αφήνει διπλά', () => { const w = world(); const E = [1, 2, 3].map(i => ({ id: 'x' + i, date: '2027-05-0' + i, title: 't' })); w.failAt = 3; a.equal(w.call({ op: 'calendar', events: E }).ok, false); w.call({ op: 'calendar', events: E }); a.equal(Object.keys(w.ev).length, 3); });
 t('αναφορές με αύξουσα έκδοση', () => { const w = world(); a.match(w.call({ op: 'report', html: 'x' }).name, /v01\.pdf$/); a.match(w.call({ op: 'report', html: 'x' }).name, /v02\.pdf$/); });
+const PN = '2027-01-01_Προσωπικά_Navara-Παραστατικό-abc12345_v01.jpg';
+t('παραστατικά: ανέβασμα χωρίς διπλά, ανάγνωση, Κάδος', () => {
+  const w = world(), F = { op: 'file', name: PN, mime: 'image/jpeg', data: Buffer.from('φωτό').toString('base64') }; const x = w.call(F), y = w.call(F); a.ok(x.ok); a.equal(x.id, y.id);
+  const d = w.roots[0].subs.find(s => s.name === 'Παραστατικά'); a.equal(d.files.length, 1); a.equal(Buffer.from(w.call({ op: 'fileget', id: x.id }).data, 'base64').toString(), 'φωτό'); a.equal(w.call({ op: 'filetrash', id: x.id }).gone, true); a.equal(d.files[0].tr, true);
+});
+t('παραστατικά: άλλα αρχεία, τύποι και ονόματα απορρίπτονται', () => { const w = world(); w.call({ op: 'sync', docs: [{ id: 'a', u: 1 }] }); const f = w.roots[0].files[0]; a.equal(w.call({ op: 'fileget', id: f.id }).err, 'notfound'); a.equal(w.call({ op: 'filetrash', id: f.id }).gone, false); a.ok(!f.tr); a.equal(w.call({ op: 'file', name: PN, mime: 'text/html', data: 'eA==' }).err, 'file'); a.equal(w.call({ op: 'file', name: '../x.jpg', mime: 'image/jpeg', data: 'eA==' }).err, 'file'); });

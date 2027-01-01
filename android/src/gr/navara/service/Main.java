@@ -9,12 +9,14 @@ import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
 import android.provider.MediaStore;
 import android.provider.Settings;
+import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
@@ -42,11 +44,12 @@ import org.json.JSONObject;
  */
 public class Main extends Activity {
     private static final String HOST = "maenkrom.github.io", ROOT = "/navara-service/", HOME = "https://" + HOST + ROOT;
-    private static final int PICK = 1;
+    private static final int PICK = 1, CAMERA = 2, NOTIFY = 3;
+    private volatile String launch = "";
     private WebView web;
     private ValueCallback<Uri[]> picking;
     private volatile File root;
-    private volatile boolean working;
+    private volatile boolean working, lost;
     private File dir;
     private SharedPreferences prefs;
 
@@ -60,7 +63,18 @@ public class Main extends Activity {
         root = Web.current(dir, bundled());
         Web.clean(dir, root);
         prefs.edit().putInt("boot", root == null ? 0 : tries + 1).apply();
+        if (state == null && "odo".equals(getIntent().getAction())) launch = "odo";
         open();
+    }
+
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        if ("odo".equals(i.getAction())) js("window.NavaraOdo&&NavaraOdo()");
+    }
+
+    @Override public void onRequestPermissionsResult(int req, String[] p, int[] r) {
+        super.onRequestPermissionsResult(req, p, r);
+        if (req == NOTIFY) js("window.NavaraNotify&&NavaraNotify(" + Remind.allowed(this) + ")");
     }
 
     private String bundled() {
@@ -131,8 +145,17 @@ public class Main extends Activity {
         @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
             if (picking != null) picking.onReceiveValue(null);
             picking = cb;
+            String want = java.util.Arrays.toString(p.getAcceptTypes());
+            if (p.isCaptureEnabled()) {
+                ApkProvider.photo(Main.this).delete();
+                Intent c = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, ApkProvider.PHOTO).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                c.setClipData(ClipData.newRawUri("", ApkProvider.PHOTO));
+                try { startActivityForResult(c, CAMERA); return true; } catch (RuntimeException e) { /* χωρίς εφαρμογή κάμερας ανοίγει η επιλογή αρχείου */ }
+            }
             // Τα .json δεν έχουν σταθερό τύπο σε όλα τα κινητά, γι' αυτό δεν φιλτράρονται
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+            if (want.contains("image/")) i.putExtra(Intent.EXTRA_MIME_TYPES, want.contains("pdf") ? new String[] { "image/*", "application/pdf" } : new String[] { "image/*" });
+            if (p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
             try { startActivityForResult(i, PICK); } catch (RuntimeException e) { picking = null; cb.onReceiveValue(null); return true; }
             return true;
         }
@@ -140,9 +163,22 @@ public class Main extends Activity {
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == CAMERA) {
+            boolean ok = res == RESULT_OK && ApkProvider.photo(this).length() > 0;
+            if (!ok) ApkProvider.photo(this).delete();
+            if (picking != null) picking.onReceiveValue(ok ? new Uri[] { ApkProvider.PHOTO } : null);
+            else lost = ok; // το Android έκλεισε την εφαρμογή όσο ήταν ανοιχτή η κάμερα
+            picking = null;
+            return;
+        }
         if (req != PICK || picking == null) return;
-        Uri u = res == RESULT_OK && data != null ? data.getData() : null;
-        picking.onReceiveValue(u == null ? null : new Uri[] { u });
+        Uri[] l = null;
+        if (res == RESULT_OK && data != null) {
+            ClipData c = data.getClipData();
+            if (c != null && c.getItemCount() > 0) { l = new Uri[c.getItemCount()]; for (int i = 0; i < l.length; i++) l[i] = c.getItemAt(i).getUri(); }
+            else if (data.getData() != null) l = new Uri[] { data.getData() };
+        }
+        picking.onReceiveValue(l);
         picking = null;
     }
 
@@ -168,6 +204,42 @@ public class Main extends Activity {
 
         /** Αποθήκευση στις Λήψεις, φάκελος Navara. Επιστρέφει κενό αν πέτυχε. */
         @JavascriptInterface public String save(String name, String text, String type, boolean show) {
+            try { return store(name, text.getBytes("UTF-8"), type, show); } catch (java.io.UnsupportedEncodingException e) { return "UTF-8"; }
+        }
+
+        /** Το ίδιο για φωτογραφία ή PDF, σε base64. */
+        @JavascriptInterface public String saveBytes(String name, String data, String type, boolean show) {
+            try { return store(name, Base64.decode(data, Base64.DEFAULT), type, show); } catch (IllegalArgumentException e) { return "Το αρχείο δεν διαβάζεται."; }
+        }
+
+        /** Ρυθμίζει την υπενθύμιση, day -1 την κλείνει. Επιστρέφει αν επιτρέπονται ειδοποιήσεις. */
+        @JavascriptInterface public boolean remind(int day, int hour, String last) {
+            Remind.set(Main.this, day < -1 || day > 6 ? -1 : day, Math.max(0, Math.min(23, hour)), last);
+            return Remind.allowed(Main.this);
+        }
+
+        @JavascriptInterface public void askNotify() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    String p = "android.permission.POST_NOTIFICATIONS";
+                    boolean asked = prefs.getBoolean("asked", false);
+                    if (Build.VERSION.SDK_INT >= 33 && (!asked || shouldShowRequestPermissionRationale(p))) { prefs.edit().putBoolean("asked", true).apply(); requestPermissions(new String[] { p }, NOTIFY); }
+                    else Main.this.launch(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+                }
+            });
+        }
+
+        /** «odo» όταν η εφαρμογή άνοιξε από την υπενθύμιση. Μία φορά. */
+        @JavascriptInterface public String launch() { String l = launch; launch = ""; return l; }
+
+        /** Φωτογραφία που τραβήχτηκε ενώ το Android έκλεισε την εφαρμογή. Μία φορά, σε base64. */
+        @JavascriptInterface public String lostPhoto() {
+            if (!lost) return "";
+            lost = false;
+            try { return Base64.encodeToString(Web.read(new FileInputStream(ApkProvider.photo(Main.this))), Base64.NO_WRAP); } catch (IOException e) { return ""; }
+        }
+
+        private String store(String name, byte[] data, String type, boolean show) {
             Uri u = null;
             try {
                 ContentValues v = new ContentValues();
@@ -177,11 +249,11 @@ public class Main extends Activity {
                 v.put(MediaStore.MediaColumns.IS_PENDING, 1);
                 u = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
                 OutputStream o = getContentResolver().openOutputStream(u);
-                try { o.write(text.getBytes("UTF-8")); } finally { o.close(); }
+                try { o.write(data); } finally { o.close(); }
                 v = new ContentValues();
                 v.put(MediaStore.MediaColumns.IS_PENDING, 0);
                 getContentResolver().update(u, v, null, null);
-                if (show) launch(new Intent(Intent.ACTION_VIEW).setDataAndType(u, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                if (show) Main.this.launch(new Intent(Intent.ACTION_VIEW).setDataAndType(u, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
                 return "";
             } catch (Exception e) {
                 if (u != null) try { getContentResolver().delete(u, null, null); } catch (RuntimeException x) { /* μένει μισό αρχείο, δεν πειράζει κάτι άλλο */ }
@@ -227,7 +299,7 @@ public class Main extends Activity {
         @JavascriptInterface public void install(final String sha) {
             if (working) return;
             if (!getPackageManager().canRequestPackageInstalls()) {
-                boolean ok = launch(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+                boolean ok = Main.this.launch(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
                 done("NavaraUpdated", ok ? "Επίτρεψε την εγκατάσταση από αυτή την εφαρμογή, γύρισε πίσω και πάτα ξανά Αναβάθμιση." : "Το κινητό δεν επιτρέπει εγκατάσταση από εδώ. Κατέβασε το APK από το GitHub.");
                 return;
             }
@@ -237,7 +309,7 @@ public class Main extends Activity {
                     String err = "";
                     try {
                         Web.write(new File(getCacheDir(), ApkProvider.NAME), Web.fetch(HOME + "apk/" + ApkProvider.NAME, sha));
-                        if (!launch(new Intent(Intent.ACTION_VIEW).setDataAndType(ApkProvider.URI, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))) err = "Δεν άνοιξε η εγκατάσταση του Android.";
+                        if (!Main.this.launch(new Intent(Intent.ACTION_VIEW).setDataAndType(ApkProvider.URI, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))) err = "Δεν άνοιξε η εγκατάσταση του Android.";
                     } catch (Exception e) { err = "Το νέο APK δεν κατέβηκε. Δοκίμασε ξανά με internet."; }
                     working = false;
                     done("NavaraUpdated", err);
