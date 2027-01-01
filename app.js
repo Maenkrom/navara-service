@@ -1,7 +1,7 @@
 /* Navara Σέρβις · οθόνες, αποθήκευση, συγχρονισμός */
 (function () {
 'use strict';
-const VERSION = '1.1.1', C = self.Core, K = self.Catalog, KD = 'navara.docs', KV = 'navara.dev', KP = 'navara.pre', N = self.NavaraApp; // N: γέφυρα μόνο μέσα στο APK
+const VERSION = '1.1.2', C = self.Core, K = self.Catalog, KD = 'navara.docs', KV = 'navara.dev', KP = 'navara.pre', N = self.NavaraApp; // N: γέφυρα μόνο μέσα στο APK
 const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
 const esc = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
@@ -274,7 +274,7 @@ async function copy(t, m) { try { if (N ? !N.copy(t) : false) throw 0; if (!N) a
 /* ---------- αναφορά ---------- */
 function report(priv) {
   const p = plan(), c = visitCost(p), car = docs.car && !docs.car.del ? docs.car : {}, rec = C.live(docs, 'rec').sort((a, b) => (a.date || a.sort || '') < (b.date || b.sort || '') ? 1 : -1), td = 'style="border-bottom:1px solid #ccc;padding:5px 8px 5px 0;vertical-align:top;text-align:left"', tot = rec.reduce((s, r) => s + (C.num(r.cost) || 0), 0);
-  const T = (h, r) => `<table style="width:100%;border-collapse:collapse;font-size:10pt"><tr>${h.map(x => `<th ${td}>${x}</th>`).join('')}</tr>${r.map(x => `<tr>${x.map(y => `<td ${td}>${y}</td>`).join('')}</tr>`).join('')}</table>`;
+  const nw = y => String(y).length <= 14 && !/</.test(y) ? td.replace('style="', 'style="white-space:nowrap;') : td, T = (h, r) => `<table style="width:100%;border-collapse:collapse;font-size:10pt"><tr>${h.map(x => `<th ${nw(x)}>${x}</th>`).join('')}</tr>${r.map(x => `<tr>${x.map(y => `<td ${nw(y)}>${y}</td>`).join('')}</tr>`).join('')}</table>`;
   return `<div style="font-family:Arial,sans-serif;color:#111;font-size:11pt;line-height:1.4"><h1 style="font-size:18pt;margin:0 0 4pt">Nissan NP300 Navara D23, αναφορά συντήρησης</h1><p>${fd(today())}${p.last ? `, τελευταία ένδειξη ${fn(p.last.km)} χλμ (${fd(p.last.date)})` : ''}${priv ? `<br>${[car.plate && 'Πινακίδα ' + esc(car.plate), car.vin && 'Πλαίσιο ' + esc(car.vin)].filter(Boolean).join(', ')}` : ''}</p>
   ${p.visit ? `<h2 style="font-size:13pt">Επόμενο σέρβις: ${p.visit.mark ? markText(p.visit.mark) + ' κατά το συνεργείο' + (p.visit.over ? ', εκπρόθεσμο' : '') : p.visit.over ? 'εκπρόθεσμο από ' + fd(p.visit.first) : fd(p.visit.when)}</h2>${T(['Εργασία', 'Κατάσταση'], p.visit.items.map(d => [esc(d.it.name), why(d)]))}<p>Εκτιμώμενο κόστος: ${range(c.lo, c.hi)}.${c.missing.length ? ' Χωρίς τιμή: ' + c.missing.map(esc).join(', ') + '.' : ''}</p>` : ''}
   ${p.unknown.length ? `<p><strong>Άγνωστο πότε έγιναν:</strong> ${p.unknown.map(d => esc(d.it.name)).join(', ')}.</p>` : ''}<h2 style="font-size:13pt">Φθορά και προθεσμίες</h2>${T(['Σημείο', 'Κατάσταση', 'Στοιχεία'], p.all.filter(d => d.it.group !== 'svc').map(d => [esc(d.it.name), ST[d.status], why(d)]))}
